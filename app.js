@@ -238,6 +238,12 @@ const telecharger = (contenu, nom, type) => { const u = URL.createObjectURL(new 
 const etape = m => { travail = m; if ($('#msg-factures')) $('#msg-factures').textContent = m; };
 const parLots = async (l, n, f) => { for (let i = 0; i < l.length; i += n) await f(l.slice(i, i + n), i); };
 const octetsPdf = async id => { const d = await F.getDoc(ref('factures_pdf', id)); if (!d.exists()) throw new Error('PDF absent : ' + id); return d.data().pdf.toUint8Array(); };
+/** Facture faite à la main (MANU-…) : les informations viennent du livre de recettes, sa mise en page étant libre. */
+function manuelle(nom) {
+  const num = nom.match(/MANU-\d+/i)?.[0].toUpperCase(), r = num && E.recettes.find(x => x.num === num);
+  if (num && !r) throw new Error(`${num} : absente du livre de recettes`);
+  return r && { num, type: r.montant < 0 ? 'remboursement' : 'facture', date: r.date, client: r.client, offre: r.offre, montant: r.montant };
+}
 async function importerFactures(fichiers) {
   let bilan = '';
   try {
@@ -245,7 +251,7 @@ async function importerFactures(fichiers) {
     const l = await ouvrir(fichiers), deja = new Set(E.factures.map(f => f.id)), nouv = []; let vues = 0, ko = 0;
     for (const [i, x] of l.entries()) {
       if (i % 10 === 0) { etape(`Lecture des factures : ${i} sur ${l.length}`); await new Promise(r => setTimeout(r)); }
-      try { const f = await analyser(x.octets, x.nom), id = cle(f).replace(/[^\w-]/g, ''); if (deja.has(id)) { vues++; continue; } deja.add(id); nouv.push([id, f, x.octets]); } catch (e) { console.error(e); ko++; }
+      try { const f = manuelle(x.nom) || await analyser(x.octets, x.nom), id = cle(f).replace(/[^\w-]/g, ''); if (deja.has(id)) { vues++; continue; } deja.add(id); nouv.push([id, f, x.octets]); } catch (e) { console.error(e); ko++; }
     }
     await parLots(nouv, 100, async (lot, i) => { etape(`Classement : ${i} sur ${nouv.length}`); const b = F.writeBatch(db); lot.forEach(([id, f, o]) => { b.set(ref('factures_pdf', id), { pdf: F.Bytes.fromUint8Array(o) }); b.set(ref('factures', id), { ...f, transmise: '' }); }); await b.commit(); });
     bilan = l.length ? `${nouv.length} ajoutée${nouv.length > 1 ? 's' : ''}, ${vues} déjà présente${vues > 1 ? 's' : ''}${ko ? `, ${ko} illisible${ko > 1 ? 's' : ''}` : ''}.` : 'Aucun PDF trouvé dans ce fichier.';
