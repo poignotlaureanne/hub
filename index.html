@@ -1,13 +1,70 @@
 <!doctype html>
 <html lang="fr">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Hub</title>
-<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;color:#243b35;background:#f4f7f4">
-<main>
-<h1>Hub</h1>
-<p>Page de test. Le hub est en construction.</p>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Hub Laure-Anne</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="connexion" class="connexion">
+  <h1>Hub Laure-Anne</h1>
+  <p>Espace privé.</p>
+  <button id="btn-connexion" class="principal" disabled>Se connecter avec Google</button>
+  <p id="msg-connexion" role="status">Chargement…</p>
 </main>
+<div id="app" hidden>
+  <header>
+    <strong>Hub Laure-Anne</strong>
+    <nav aria-label="Rubriques">
+      <button data-vue="accueil" aria-current="page">Accueil</button>
+      <button data-vue="ca">Chiffre d'affaires</button>
+      <button data-vue="com">Communication</button>
+    </nav>
+    <button id="btn-sortie" class="discret">Se déconnecter</button>
+  </header>
+  <p id="alerte" role="alert" hidden></p>
+  <main>
+    <section id="vue-accueil">
+      <h1>Accueil</h1>
+      <div class="grille">
+        <div class="bloc"><h2>Mes priorités</h2><ul id="taches"></ul>
+          <form id="form-tache" class="ligne"><input id="tache-texte" aria-label="Nouvelle priorité" placeholder="Nouvelle priorité" maxlength="200" required><button>Ajouter</button></form></div>
+        <div class="bloc"><h2>Chiffre d'affaires <span class="annee-txt"></span></h2><div id="resume-ca"></div></div>
+        <div class="bloc"><h2>Prochaines dates</h2><ul id="prochaines"></ul></div>
+      </div>
+    </section>
+    <section id="vue-ca" hidden>
+      <h1>Chiffre d'affaires</h1>
+      <label>Année <select id="annee"></select></label>
+      <div id="bilan" class="bloc"></div>
+      <form id="form-ca" class="bloc"><div id="mois" class="mois"></div>
+        <label>Note<textarea id="note-ca" rows="2" maxlength="1000"></textarea></label>
+        <button class="principal">Enregistrer</button> <span id="msg-ca" role="status"></span></form>
+      <p class="aide">Saisis le montant encaissé avant frais. Seuils de TVA pour les prestations de services : 37 500 € et 41 250 €, à revérifier chaque année sur impots.gouv.fr.</p>
+    </section>
+    <section id="vue-com" hidden>
+      <h1>Communication</h1>
+      <form id="form-com" class="bloc">
+        <h2 id="titre-form-com">Ajouter</h2>
+        <div class="champs">
+          <label>Date<input type="date" id="com-date" required></label>
+          <label>Type<select id="com-type"><option>Newsletter</option><option>Publication</option><option>Publicité</option><option>Webinaire</option><option>Groupe</option></select></label>
+          <label>État<select id="com-etat"><option>Idée</option><option>À rédiger</option><option>Prêt</option><option>Fait</option></select></label>
+          <label class="large">Titre<input id="com-titre" maxlength="200" required></label>
+          <label class="large">Texte ou notes<textarea id="com-texte" rows="5" maxlength="20000"></textarea></label>
+        </div>
+        <button class="principal">Enregistrer</button> <button type="button" id="com-annuler" hidden>Annuler</button>
+      </form>
+      <label class="case"><input type="checkbox" id="voir-faits"> Afficher ce qui est fait</label>
+      <ul id="liste-com"></ul>
+    </section>
+  </main>
+  <footer><button id="btn-export" class="discret">Télécharger une sauvegarde</button>
+    <label class="discret">Importer une sauvegarde <input type="file" id="import" accept="application/json,.json"></label></footer>
+</div>
+<script type="module" src="app.js"></script>
 </body>
 </html>
