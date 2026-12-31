@@ -1,5 +1,6 @@
 import { firebaseConfig } from './config.js';
 import { HUB, GROUPS, categories } from './categories.js';
+import { analyser, charger, cle, dossier, nomFichier, ouvrir } from './factures.js';
 
 const V = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const AUTORISE = 'poignotlaureanne@gmail.com', SEUIL = 37500, SEUIL_MAX = 41250;
@@ -15,6 +16,7 @@ const ICONES = {
   administratif: 'M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8',
   maison: 'M7 20h10M10 20c5.5-2.5.8-6.4 3-10M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8zM14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z',
   loisirs: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z',
+  factures: 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1ZM16 8H8M16 12H8M13 16H8',
   reglages: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4',
   menu: 'M4 6h16M4 12h16M4 18h16', chercher: 'm21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0', plus: 'M12 5v14M5 12h14', x: 'M18 6 6 18M6 6l12 12', ok: 'M20 6 9 17l-5-5', bas: 'm6 9 6 6 6-6',
   sortie: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
@@ -35,7 +37,7 @@ const cat = s => categories.find(c => c.slug === s);
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const garder = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* reste valable pour la session */ } };
 
-const E = { items: [], com: [], revenus: {}, pins: [], pret: 0 };
+const E = { items: [], com: [], factures: [], revenus: {}, pins: [], pret: 0 };
 let F, db, user, sortir, arrets = [], replie = lire('hub_replie', false), fermes = lire('hub_fermes', []), tiroir = false, sale = false, enAttente = false;
 
 const alerte = m => { $('#alerte').textContent = m; $('#alerte').hidden = !m; if (m) setTimeout(() => $('#alerte').hidden = true, 6000); };
@@ -101,6 +103,44 @@ function pageRevenus(c, q) {
   <form class="panel" data-f="revenus" data-annee="${a}"><h2>Montants encaissés</h2><span class="muted">Avant les frais Stripe et PayPal.</span><div class="mois">${MOIS.map((x, i) => `<div class="field"><label for="m${i}">${x}</label><input id="m${i}" name="m${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${r.mois?.[i] ?? ''}"></div>`).join('')}</div><div class="field" style="flex:none"><label for="note">Note</label><textarea id="note" name="note" maxlength="2000">${esc(r.note)}</textarea></div><button class="btn" style="align-self:flex-start">Enregistrer</button></form>
   <p class="muted small" style="margin:0">Seuils de TVA des prestations de services : ${euros(SEUIL)} et ${euros(SEUIL_MAX)}. À revérifier chaque année sur impots.gouv.fr.</p>`;
 }
+let travail = '';
+const signe = f => `${f.type === 'remboursement' ? 'Remboursement' : 'Facture'} ${esc(f.num)}`;
+function filtreFactures(q) {
+  const ans = [...new Set(E.factures.map(f => f.date.slice(0, 4)))].sort().reverse(), a = q.get('annee') || ans[0] || auj().slice(0, 4), m = q.get('mois') || '';
+  const an = E.factures.filter(f => f.date.startsWith(a));
+  return { ans, a, m, an, l: an.filter(f => !m || f.date.slice(5, 7) === m).sort((x, y) => y.date.localeCompare(x.date) || y.num.localeCompare(x.num, 'fr', { numeric: true })) };
+}
+function pageFactures(c, q) {
+  const { ans, a, m, an, l } = filtreFactures(q), x = E.factures.find(f => f.id === q.get('i')), base = `#/factures?annee=${a}${m ? `&mois=${m}` : ''}`, rest = l.filter(f => !f.transmise).length;
+  const n = an.filter(f => /^\d+$/.test(f.num) && f.type !== 'remboursement').map(f => +f.num).sort((p, s) => p - s), trous = []; for (let i = 1; i < n.length; i++) for (let k = n[i - 1] + 1; k < n[i] && trous.length < 40; k++) trous.push(k);
+  return enTete(c, ans.length ? onglets(ans.map(y => [y, y, `#/factures?annee=${y}`]), a) : '') + `<section class="panel"><h2>Ajouter des factures</h2><span class="muted">Dépose le fichier ZIP exporté depuis system.io, ou des factures PDF. Le hub les lit, les renomme et les classe par mois. Celles déjà présentes sont ignorées.</span><input type="file" id="import-factures" multiple accept=".zip,.pdf,application/zip,application/pdf" aria-label="Factures à ajouter"${travail ? ' disabled' : ''}><span id="msg-factures" role="status">${esc(travail)}</span></section>
+  ${!E.factures.length ? vide("Aucune facture pour l'instant", 'Dans system.io : Ventes, Transactions, tout sélectionner, puis Exporter en PDF. Le lien du fichier arrive par mail.') : `<div class="figs"><div><span class="muted">${m ? MOIS[m - 1] + ' ' + a : a}</span><strong>${euros(l.reduce((t, f) => t + f.montant, 0))}</strong><span class="muted">${l.length} document${l.length > 1 ? 's' : ''}</span></div><div><span class="muted">À transmettre</span><strong>${rest}</strong><span class="muted">${l.length - rest} déjà transmis</span></div></div>
+  <div class="duo-filters"><nav aria-label="Mois"><a class="duo-chip" href="#/factures?annee=${a}"${m ? '' : ' aria-current="true"'}>Toute l'année</a>${MOIS.map((nom, i) => { const k = String(i + 1).padStart(2, '0'), nb = an.filter(f => f.date.slice(5, 7) === k).length; return nb ? `<a class="duo-chip" href="#/factures?annee=${a}&mois=${k}"${m === k ? ' aria-current="true"' : ''}>${nom} <span>${nb}</span></a>` : ''; }).join('')}</nav></div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" data-a="zip"${travail ? ' disabled' : ''}>Télécharger ${m ? 'ce mois' : "l'année"} (ZIP)</button><button type="button" class="btn btn-line" data-a="csv">Liste (CSV)</button>${rest ? `<button type="button" class="btn btn-line" data-a="transmises">Marquer ${rest > 1 ? `les ${rest}` : 'la facture'} comme transmise${rest > 1 ? 's' : ''}</button>` : ''}</div>
+  ${trous.length ? `<details class="fold"><summary>Numéros absents en ${a} (${trous.length}${trous.length === 40 ? ' ou plus' : ''})</summary><p class="muted">${trous.join(', ')}</p></details>` : ''}
+  <div class="${x ? 'duo' : ''}"><section class="duo-list"><table class="duo-table"><thead><tr><th>Facture</th><th class="etat">État</th><th>Date</th><th>Montant</th></tr></thead><tbody>${l.map(f => `<tr aria-selected="${f.id === x?.id}"><td><a class="duo-cover" href="${base}&i=${f.id}"><span><b>${esc(f.client)}</b><span class="duo-sub">${signe(f)} · ${esc(f.offre)}</span></span></a></td><td class="etat ${f.transmise ? 'pos' : 'muted'}">${f.transmise ? 'Transmise' : 'À transmettre'}</td><td>${f.date.slice(8)}/${f.date.slice(5, 7)}</td><td class="${f.montant < 0 ? 'neg' : ''}">${euros(f.montant)}</td></tr>`).join('')}</tbody></table></section>
+  ${x ? fiche(signe(x), base, `<div class="duo-h"><div><h2>${esc(x.client)}</h2><span class="muted">${signe(x)}</span></div><strong>${euros(x.montant)}</strong></div><dl class="duo-dl"><div><dt>Date</dt><dd>${dateCourte(x.date)}</dd></div><div><dt>Offre</dt><dd>${esc(x.offre)}</dd></div><div><dt>Classement</dt><dd>${esc(dossier(x))}</dd></div><div><dt>Transmise</dt><dd>${x.transmise ? `le ${dateCourte(x.transmise)}` : 'Non'}</dd></div></dl><button type="button" class="btn" style="justify-content:center" data-a="pdf" data-id="${x.id}">Télécharger le PDF</button><button type="button" class="btn btn-line" style="justify-content:center" data-a="transmise" data-id="${x.id}">${x.transmise ? 'Remettre à transmettre' : 'Marquer comme transmise'}</button>`) : ''}</div>`}`;
+}
+const telecharger = (contenu, nom, type) => { const u = URL.createObjectURL(new Blob([contenu], { type })), a = Object.assign(document.createElement('a'), { href: u, download: nom }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+const etape = m => { travail = m; if ($('#msg-factures')) $('#msg-factures').textContent = m; };
+const parLots = async (l, n, f) => { for (let i = 0; i < l.length; i += n) await f(l.slice(i, i + n), i); };
+const octetsPdf = async id => { const d = await F.getDoc(ref('factures_pdf', id)); if (!d.exists()) throw new Error('PDF absent : ' + id); return d.data().pdf.toUint8Array(); };
+async function importerFactures(fichiers) {
+  let bilan = '';
+  try {
+    etape('Lecture du fichier…');
+    const l = await ouvrir(fichiers), deja = new Set(E.factures.map(f => f.id)), nouv = []; let vues = 0, ko = 0;
+    for (const [i, x] of l.entries()) {
+      if (i % 10 === 0) { etape(`Lecture des factures : ${i} sur ${l.length}`); await new Promise(r => setTimeout(r)); }
+      try { const f = await analyser(x.octets, x.nom), id = cle(f).replace(/[^\w-]/g, ''); if (deja.has(id)) { vues++; continue; } deja.add(id); nouv.push([id, f, x.octets]); } catch (e) { console.error(e); ko++; }
+    }
+    await parLots(nouv, 100, async (lot, i) => { etape(`Classement : ${i} sur ${nouv.length}`); const b = F.writeBatch(db); lot.forEach(([id, f, o]) => { b.set(ref('factures_pdf', id), { pdf: F.Bytes.fromUint8Array(o) }); b.set(ref('factures', id), { ...f, transmise: '' }); }); await b.commit(); });
+    bilan = l.length ? `${nouv.length} ajoutée${nouv.length > 1 ? 's' : ''}, ${vues} déjà présente${vues > 1 ? 's' : ''}${ko ? `, ${ko} illisible${ko > 1 ? 's' : ''}` : ''}.` : 'Aucun PDF trouvé dans ce fichier.';
+  } catch (e) { console.error(e); bilan = "L'ajout s'est arrêté. Réessaie avec le même fichier : il reprendra où il en était."; }
+  travail = ''; dessiner(); if ($('#msg-factures')) $('#msg-factures').textContent = bilan;
+}
+const marquer = (l, date) => agir(() => parLots(l, 400, async lot => { const b = F.writeBatch(db); lot.forEach(f => b.update(ref('factures', f.id), { transmise: date })); await b.commit(); }));
+
 const pageReglages = () => `${enTete({ name: 'Réglages', sub: 'Tes données et ton hub' })}<section class="panel"><h2>Copie de tes données</h2><span class="muted">Un fichier avec tout ce que contient le hub. Garde-le dans un endroit privé : il n'y a pas de sauvegarde automatique.</span><button type="button" class="btn" data-a="export" style="align-self:flex-start">Télécharger une copie</button></section>
   <section class="panel"><h2>Remettre une copie</h2><span class="muted">Les éléments du fichier s'ajoutent au hub et remplacent ceux qui portent le même identifiant.</span><input type="file" id="import" accept="application/json,.json" aria-label="Fichier de copie"><span id="msg-import" role="status"></span></section>
   <section class="panel"><h2>Sur ton téléphone</h2><span class="muted">Ouvre le hub dans le navigateur, puis choisis « Ajouter à l'écran d'accueil » dans son menu.</span></section><p class="muted small" style="margin:0">Connexion : ${esc(user?.email)}</p>`;
@@ -126,7 +166,7 @@ function dessiner() {
   $('#app').classList.toggle('panel-open', !replie);
   $('.hub-panel').innerHTML = menu(replie); $('.hub-drawer').hidden = !tiroir; $('.hub-drawer aside').innerHTML = tiroir ? menu(false) : '';
   $('.hub-main').style.setProperty('--c', c?.color || '#0b0d12');
-  $('.hub-main .container').innerHTML = E.pret < 4 ? '<p class="muted">Chargement…</p>' : page === 'accueil' ? pageAccueil() : page === 'reglages' ? pageReglages() : page === 'communication' ? pageCom(c, q) : page === 'revenus' ? pageRevenus(c, q) : c ? pageItems(c, q) : vide("Cette page n'existe pas", '<a href="#/">Retour à l\'accueil</a>');
+  $('.hub-main .container').innerHTML = E.pret < 5 ? '<p class="muted">Chargement…</p>' : page === 'accueil' ? pageAccueil() : page === 'reglages' ? pageReglages() : page === 'communication' ? pageCom(c, q) : page === 'revenus' ? pageRevenus(c, q) : page === 'factures' ? pageFactures(c, q) : c ? pageItems(c, q) : vide("Cette page n'existe pas", '<a href="#/">Retour à l\'accueil</a>');
   document.title = `${c?.name || (page === 'reglages' ? 'Réglages' : 'Accueil')} · Laure-anne hub`;
 }
 /** Nouvelles données : on ne redessine pas pendant une saisie. */
@@ -137,7 +177,7 @@ let choix = 0, touches = [];
 function chercher() {
   const q = norm($('#q').value.trim()), u = $('.hub-hits');
   const pages = [{ l: 'Accueil', h: '#/', i: 'accueil', s: '' }, ...categories.map(c => ({ l: c.name, h: `#/${c.slug}`, i: c.icon, s: c.top ? '' : c.group })), { l: 'Réglages', h: '#/reglages', i: 'reglages', s: '' }];
-  touches = q ? [...pages.filter(p => norm(p.l + ' ' + p.s).includes(q)).slice(0, 4), ...(q.length > 1 ? [...E.items.filter(i => cat(i.cat) && norm(i.title + ' ' + (i.body || '')).includes(q)).map(i => ({ l: i.title, h: `#/${i.cat}?i=${i.id}`, i: cat(i.cat).icon, s: i.kind === 'note' ? 'Note' : 'Tâche' })), ...E.com.filter(k => norm(k.titre + ' ' + (k.texte || '')).includes(q)).map(k => ({ l: k.titre, h: `#/communication?i=${k.id}`, i: 'communication', s: k.type }))].slice(0, 6) : [])] : pages.slice(0, 6);
+  touches = q ? [...pages.filter(p => norm(p.l + ' ' + p.s).includes(q)).slice(0, 4), ...(q.length > 1 ? [...E.items.filter(i => cat(i.cat) && norm(i.title + ' ' + (i.body || '')).includes(q)).map(i => ({ l: i.title, h: `#/${i.cat}?i=${i.id}`, i: cat(i.cat).icon, s: i.kind === 'note' ? 'Note' : 'Tâche' })), ...E.factures.filter(f => norm(`${f.num} ${f.client} ${f.offre}`).includes(q)).map(f => ({ l: `${f.num} ${f.client}`, h: `#/factures?annee=${f.date.slice(0, 4)}&i=${f.id}`, i: 'factures', s: 'Facture' })), ...E.com.filter(k => norm(k.titre + ' ' + (k.texte || '')).includes(q)).map(k => ({ l: k.titre, h: `#/communication?i=${k.id}`, i: 'communication', s: k.type }))].slice(0, 6) : [])] : pages.slice(0, 6);
   choix = Math.max(0, Math.min(choix, touches.length - 1));
   u.innerHTML = touches.map((t, i) => `<li role="option" aria-selected="${i === choix}" data-n="${i}">${ico(t.i, 16)}<span class="hub-lbl">${esc(t.l)}</span>${t.s ? `<span class="hub-hint">${esc(t.s)}</span>` : ''}</li>`).join('');
   u.hidden = !touches.length || document.activeElement !== $('#q');
@@ -156,7 +196,17 @@ const ACTIONS = {
   cocher(b) { const i = E.items.find(x => x.id === b.dataset.id); b.setAttribute('aria-pressed', !i.done); sale = false; agir(() => F.updateDoc(ref('items', i.id), { done: !i.done, doneAt: i.done ? null : Date.now() })); },
   async 'suppr-item'(b) { const i = E.items.find(x => x.id === b.dataset.id); if (await agir(() => F.deleteDoc(ref('items', b.dataset.id)))) aller(`#/${route().page}${i?.kind === 'note' ? '?tab=notes' : ''}`); },
   async 'suppr-com'(b) { if (await agir(() => F.deleteDoc(ref('communication', b.dataset.id)))) aller('#/communication'); },
-  export() { const u = URL.createObjectURL(new Blob([JSON.stringify({ items: E.items, communication: E.com, revenus: E.revenus }, null, 2)], { type: 'application/json' })), a = Object.assign(document.createElement('a'), { href: u, download: `copie-hub-${auj()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
+  async pdf(b) { const f = E.factures.find(x => x.id === b.dataset.id); b.disabled = true; try { telecharger(await octetsPdf(f.id), nomFichier(f), 'application/pdf'); } catch (e) { console.error(e); alerte("Ce PDF n'a pas pu être téléchargé."); } b.disabled = false; },
+  transmise(b) { const f = E.factures.find(x => x.id === b.dataset.id); marquer([f], f.transmise ? '' : auj()); },
+  transmises() { marquer(filtreFactures(route().q).l.filter(f => !f.transmise), auj()); },
+  async zip() {
+    const { l, a, m } = filtreFactures(route().q);
+    try { const z = new (await charger())(); let n = 0; await parLots(l, 10, async lot => { etape(`Préparation : ${n} sur ${l.length}`); await Promise.all(lot.map(async f => z.file(`${dossier(f)}/${nomFichier(f)}`, await octetsPdf(f.id)))); n += lot.length; }); telecharger(await z.generateAsync({ type: 'blob' }), `factures-${a}${m ? '-' + m : ''}.zip`, 'application/zip'); }
+    catch (e) { console.error(e); alerte("Le fichier n'a pas pu être préparé."); }
+    etape(''); dessiner();
+  },
+  csv() { const { l, a, m } = filtreFactures(route().q), c = v => { const s = String(v ?? ''); return `"${(/^[=+@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; }; telecharger('\ufeff' + [['Type', 'Numéro', 'Date', 'Client', 'Offre', 'Montant', 'Transmise le'], ...l.map(f => [f.type, f.num, f.date.split('-').reverse().join('/'), f.client, f.offre, f.montant.toFixed(2).replace('.', ','), f.transmise ? f.transmise.split('-').reverse().join('/') : ''])].map(x => x.map(c).join(';')).join('\r\n'), `factures-${a}${m ? '-' + m : ''}.csv`, 'text/csv'); },
+  export() { const u = URL.createObjectURL(new Blob([JSON.stringify({ items: E.items, factures: E.factures, communication: E.com, revenus: E.revenus }, null, 2)], { type: 'application/json' })), a = Object.assign(document.createElement('a'), { href: u, download: `copie-hub-${auj()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
 };
 const FORMS = {
   async noter(f, d) {
@@ -171,7 +221,7 @@ async function importer(f) {
   const m = $('#msg-import');
   try {
     const d = JSON.parse(await f.text()), l = [];
-    for (const [c, t] of [['items', d.items], ['communication', d.communication]]) for (const { id, ...x } of t || []) l.push([id ? ref(c, id) : F.doc(F.collection(db, c)), x]);
+    for (const [c, t] of [['items', d.items], ['communication', d.communication], ['factures', d.factures]]) for (const { id, ...x } of t || []) l.push([id ? ref(c, id) : F.doc(F.collection(db, c)), x]);
     for (const [a, r] of Object.entries(d.revenus || {})) l.push([ref('revenus', a), r]);
     for (let i = 0; i < l.length; i += 400) { const lot = F.writeBatch(db); l.slice(i, i + 400).forEach(([r, x]) => lot.set(r, x)); await lot.commit(); }
     dessiner(); $('#msg-import').textContent = `${l.length} élément${l.length > 1 ? 's' : ''} importé${l.length > 1 ? 's' : ''}.`;
@@ -185,7 +235,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => { const f = e.target; if (!f.dataset.f) return; e.preventDefault(); if (f.dataset.busy) return; f.dataset.busy = 1; Promise.resolve(FORMS[f.dataset.f](f, Object.fromEntries(new FormData(f)))).finally(() => delete f.dataset.busy); });
 document.addEventListener('input', e => { if (e.target.id === 'q') { choix = 0; chercher(); } else if (e.target.closest('.hub-main form')) sale = true; });
-document.addEventListener('change', e => { if (e.target.id === 'import' && e.target.files[0]) importer(e.target.files[0]); });
+document.addEventListener('change', e => { if (e.target.id === 'import' && e.target.files[0]) importer(e.target.files[0]); if (e.target.id === 'import-factures' && e.target.files.length) importerFactures([...e.target.files]); });
 document.addEventListener('focusin', e => { if (e.target.id === 'q') chercher(); });
 document.addEventListener('focusout', e => { if (e.target.id === 'q') setTimeout(() => { const u = $('.hub-hits'); if (u) u.hidden = true; }, 120); });
 document.addEventListener('mousedown', e => { const l = e.target.closest('.hub-hits li'); if (l) { e.preventDefault(); partir(touches[l.dataset.n]); } });
@@ -197,9 +247,10 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (tiroir) ACTIONS.menu(); else $('.duo-x')?.click(); }
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); ouvrirNoter(); }
 });
+addEventListener('beforeunload', e => { if (travail) e.preventDefault(); });
 addEventListener('hashchange', () => { sale = false; tiroir = false; const p = route(); dessiner(); if (!p.q.get('i')) scrollTo(0, 0); });
 
-function fermer() { arrets.forEach(f => f()); arrets = []; user = null; Object.assign(E, { items: [], com: [], revenus: {}, pins: [], pret: 0 }); sale = false; if ($('#noter').open) $('#noter').close(); $('#noter').innerHTML = ''; $('#app').innerHTML = ''; $('#app').hidden = true; $('#connexion').hidden = false; document.title = 'Laure-anne hub'; }
+function fermer() { arrets.forEach(f => f()); arrets = []; user = null; Object.assign(E, { items: [], com: [], factures: [], revenus: {}, pins: [], pret: 0 }); sale = false; if ($('#noter').open) $('#noter').close(); $('#noter').innerHTML = ''; $('#app').innerHTML = ''; $('#app').hidden = true; $('#connexion').hidden = false; document.title = 'Laure-anne hub'; }
 async function demarrer() {
   $('#logo-connexion').innerHTML = logo(36);
   const [A, B, C] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${V}firebase-${m}.js`)));
@@ -212,7 +263,7 @@ async function demarrer() {
     user = u; coque(); $('#connexion').hidden = true; $('#app').hidden = false; dessiner();
     const ko = e => { console.error(e); alerte("Les données n'ont pas pu être chargées."); }, liste = s => s.docs.map(d => ({ ...d.data(), id: d.id }));
     const suivre = (c, f) => { let premier = true; return C.onSnapshot(C.collection(db, c), s => { f(s); if (premier) { premier = false; E.pret++; } actualiser(); }, ko); };
-    arrets = [suivre('items', s => E.items = liste(s)), suivre('communication', s => E.com = liste(s)), suivre('revenus', s => E.revenus = Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), suivre('prefs', s => E.pins = s.docs.find(d => d.id === 'menu')?.data().pins || [])];
+    arrets = [suivre('factures', s => E.factures = liste(s)), suivre('items', s => E.items = liste(s)), suivre('communication', s => E.com = liste(s)), suivre('revenus', s => E.revenus = Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), suivre('prefs', s => E.pins = s.docs.find(d => d.id === 'menu')?.data().pins || [])];
   });
   $('#btn-connexion').onclick = async () => {
     const p = new B.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
