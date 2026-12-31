@@ -380,3 +380,10 @@ button[data-state="done"] { background: #1b5a40 !important; border-color: #1b5a4
 .pile { display: flex; gap: 6px; height: 200px; align-items: flex-end; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--hub-muted); } .pile > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .pile i { display: block; width: 100%; max-width: 44px; } .pile b { font-weight: 500; margin-bottom: 4px; color: var(--hub-ink); } .pile b + i { border-radius: 5px 5px 0 0; } .pile > div > span { margin-top: 6px; }
 @media (max-width: 767px) { .pile { gap: 3px; font-size: 10px; } .vues { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; } }
+[hidden] { display: none !important; }
+.outils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; } .outils .duo-find { width: 280px; } .panel .outils .duo-find, .panel .outils select { background: #fff; }
+.outils select { height: 38px; max-width: 100%; border: 0; border-radius: 999px; background: var(--hub-bg); padding: 0 14px; font-size: 13px; }
+button.th { border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; } button.th:hover { color: var(--hub-ink); } th[aria-sort="ascending"] button.th::after { content: " ↑"; } th[aria-sort="descending"] button.th::after { content: " ↓"; }
+.panel .grille.lire { font-size: 13px; } .grille small { font-size: 11px; }
+@media (max-width: 767px) { .outils > * { flex: 1 1 100%; } .outils .duo-find { width: 100%; font-size: 16px; } .outils select { height: 44px; font-size: 16px; } }
+.duo-find.large { width: min(100%, 520px); height: 44px; font-size: 15px; } #res-dash:empty { display: none; }
