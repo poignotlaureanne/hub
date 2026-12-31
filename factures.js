@@ -20,15 +20,16 @@ async function lignes(octets) {
 const nombre = s => Number(s.replace(/[^\d,.-]/g, '').replace(',', '.'));
 export async function analyser(octets, fichier = '') {
   const l = await lignes(octets), t = l.join('\n');
-  const num = t.match(/Num[ée]ro (?:de|du|d')\s?[^\n:]*:\s*#?\s*([\w-]+)/i)?.[1], d = t.match(/Date\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/), m = t.match(/Montant total[^\n]*?(-?\s?[\d\s.]*\d,\d{2})\s*€/i) || t.match(/Total[^\n]*?(-?\s?[\d\s.]*\d,\d{2})\s*€/i);
+  const num = t.match(/AVOIR-\d{4}-\d+/)?.[0] || t.match(/Num[ée]ro (?:de|du|d')\s?[^\n:]*:\s*#?\s*([\w-]+)/i)?.[1], d = t.match(/Date\s*:\s*(\d{2})\/(\d{2})\/(\d{4})/), m = t.match(/Montant total[^\n]*?(-?\s?[\d\s.]*\d,\d{2})\s*€/i) || t.match(/Total[^\n]*?(-?\s?[\d\s.]*\d,\d{2})\s*€/i);
   if (!num || !d || !m) throw new Error(`Facture illisible : ${fichier}`);
   const i = l.findIndex(x => /^À\s*:/.test(x)), li = l.findIndex(x => /Date\s*:\s*\d{2}\//.test(x));
-  let client = (l[i]?.replace(/^À\s*:\s*/, '').replace(/Date\s*:.*$/, '') || '').trim() || (l[i + 1] || '').replace(/(Date|Num[ée]ro)\s.*$/, '').replace(/Date\s*:.*$/, '').trim() || (l[li] || '').replace(/Date\s*:.*$/, '').trim();
+  let client = (i < 0 ? '' : l[i]?.replace(/^À\s*:\s*/, '').replace(/Date\s*:.*$/, '') || '').trim() || (i < 0 ? '' : l[i + 1] || '').replace(/(Date|Num[ée]ro)\s.*$/, '').replace(/Date\s*:.*$/, '').trim() || (l[li] || '').replace(/Date\s*:.*$/, '').trim();
+  const avoir = /^AVOIR-/.test(num);
   const offre = l.find(x => (x.match(/€/g) || []).length >= 2 && /%/.test(x))?.replace(/\s*-?\s?\d[\d\s.]*,\d{2}\s*€.*$/, '').trim() || '';
-  const remb = /remboursement|avoir|credit note/i.test(l.slice(0, 4).join(' ') + fichier), v = nombre(m[1].replace(/\s/g, ''));
-  return { num, type: remb ? 'remboursement' : 'facture', date: `${d[3]}-${d[2]}-${d[1]}`, client: client || 'Client', offre, montant: remb ? -Math.abs(v) : v };
+  const remb = /remboursement|avoir|credit note/i.test(l.slice(0, 4).join(' ') + fichier), v = avoir ? Math.max(...[...t.matchAll(/(\d[\d ]*,\d{2})\s*€/g)].map(x => nombre(x[1].replace(/\s/g, '')))) : nombre(m[1].replace(/\s/g, ''));
+  return { num, type: remb ? 'remboursement' : 'facture', date: `${d[3]}-${d[2]}-${d[1]}`, client: client || 'Client', offre: avoir ? `Remboursement de la facture ${t.match(/facture n\s*(\d+)/i)?.[1] || ''}`.trim() : offre, montant: remb ? -Math.abs(v) : v };
 }
-export const cle = f => (f.type === 'remboursement' ? 'R' : '') + f.num;
+export const cle = f => (f.type === 'remboursement' ? 'R' : '') + f.num + (/^AVOIR-/.test(f.num) ? `-${f.date}` : ''); // deux avoirs peuvent porter le même numéro
 export async function charger() { if (!window.JSZip) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = './lib/jszip.min.js'; s.onload = ok; s.onerror = ko; document.head.append(s); }); return window.JSZip; }
 /** Fichiers choisis (PDF ou ZIP) → liste de { nom, octets } */
 export async function ouvrir(fichiers) {
