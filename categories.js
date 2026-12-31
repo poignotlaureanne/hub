@@ -6,6 +6,7 @@ export const categories = [
   { slug: 'taches', name: 'Tâches', icon: 'taches', color: '#17704A', sub: 'Tout ce qui est à faire, pro et perso', group: 'Perso', top: true },
   { slug: 'communication', name: 'Communication', icon: 'communication', color: '#8B1E3F', sub: 'Newsletters, pubs, publications et webinaires', group: 'Pro' },
   { slug: 'revenus', name: 'Revenus', icon: 'revenus', color: '#1D3A8A', sub: "Chiffre d'affaires et seuil de TVA", group: 'Pro' },
+  { slug: 'recettes', name: 'Livre de recettes', icon: 'recettes', color: '#7A4B12', sub: 'Tes encaissements, tes remboursements et tes déclarations', group: 'Pro' },
   { slug: 'factures', name: 'Factures', icon: 'factures', color: '#0F5E78', sub: 'Classées par mois, prêtes à transmettre', group: 'Pro' },
   { slug: 'formations', name: 'Formations', icon: 'formations', color: '#4338CA', sub: 'Programmes, prix et pages de vente', group: 'Pro' },
   { slug: 'eleves', name: 'Élèves', icon: 'eleves', color: '#0E7C66', sub: 'Groupes, inscriptions et suivi', group: 'Pro' },

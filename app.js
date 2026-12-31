@@ -17,6 +17,7 @@ const ICONES = {
   maison: 'M7 20h10M10 20c5.5-2.5.8-6.4 3-10M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8zM14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2z',
   loisirs: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z',
   factures: 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1ZM16 8H8M16 12H8M13 16H8',
+  recettes: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15A2.5 2.5 0 0 0 6.5 22H20v-5M9 7h6M9 11h6',
   reglages: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4',
   menu: 'M4 6h16M4 12h16M4 18h16', chercher: 'm21 21-4.3-4.3M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0', plus: 'M12 5v14M5 12h14', x: 'M18 6 6 18M6 6l12 12', ok: 'M20 6 9 17l-5-5', bas: 'm6 9 6 6 6-6',
   sortie: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
@@ -37,7 +38,7 @@ const cat = s => categories.find(c => c.slug === s);
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const garder = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* reste valable pour la session */ } };
 
-const E = { items: [], com: [], factures: [], revenus: {}, pins: [], pret: 0 };
+const E = { items: [], com: [], factures: [], recettes: [], declare: {}, revenus: {}, pins: [], pret: 0 };
 let F, db, user, sortir, arrets = [], replie = lire('hub_replie', false), fermes = lire('hub_fermes', []), tiroir = false, sale = false, enAttente = false;
 
 const alerte = m => { $('#alerte').textContent = m; $('#alerte').hidden = !m; if (m) setTimeout(() => $('#alerte').hidden = true, 6000); };
@@ -141,6 +142,40 @@ async function importerFactures(fichiers) {
 }
 const marquer = (l, date) => agir(() => parLots(l, 400, async lot => { const b = F.writeBatch(db); lot.forEach(f => b.update(ref('factures', f.id), { transmise: date })); await b.commit(); }));
 
+const parOrdre = (x, y) => x.date.localeCompare(y.date) || x.num.localeCompare(y.num, 'fr', { numeric: true });
+const somme = l => Math.round(l.reduce((t, x) => t + x.montant, 0) * 100) / 100;
+const jourFr = d => d.split('-').reverse().join('/');
+const anneeRec = q => q.get('annee') || auj().slice(0, 4);
+const champsRecette = x => `<div class="field"><label for="r-date">Date d'encaissement</label><input id="r-date" name="date" type="date" required value="${x?.date || auj()}"></div><div class="field"><label for="r-num">Numéro de facture</label><input id="r-num" name="num" required maxlength="40" value="${esc(x?.num)}"></div><div class="field"><label for="r-client">Client</label><input id="r-client" name="client" required maxlength="120" value="${esc(x?.client)}"></div><div class="field"><label for="r-offre">Prestation</label><input id="r-offre" name="offre" required maxlength="160" value="${esc(x?.offre)}"></div><div class="field"><label for="r-paiement">Mode de paiement</label><select id="r-paiement" name="paiement">${['VIREMENT', 'STRIPE', 'PAYPAL', 'EN LIGNE', 'CHÈQUE', 'ESPÈCES'].map(p => `<option${p === x?.paiement ? ' selected' : ''}>${p}</option>`).join('')}</select></div><div class="field"><label for="r-montant">Montant (négatif pour un remboursement)</label><input id="r-montant" name="montant" type="number" step="0.01" required value="${x?.montant ?? ''}"></div>`;
+function pageRecettes(c, q) {
+  const a = anneeRec(q), m = q.get('mois') || '', ans = [...new Set([auj().slice(0, 4), ...E.recettes.map(x => x.date.slice(0, 4))])].sort().reverse(), an = E.recettes.filter(x => x.date.startsWith(a)).sort(parOrdre), l = an.filter(x => !m || x.date.slice(5, 7) === m).reverse(), base = `#/recettes?annee=${a}${m ? `&mois=${m}` : ''}`, x = E.recettes.find(r => r.id === q.get('i')), t = somme(an);
+  const mois = MOIS.map((nom, i) => { const k = String(i + 1).padStart(2, '0'), s = an.filter(r => r.date.slice(5, 7) === k); return { nom, k, n: s.length, t: somme(s), d: E.declare[`${a}-${k}`]?.montant }; });
+  return enTete(c, onglets(ans.map(y => [y, y, `#/recettes?annee=${y}`]), a)) + `<div class="figs"><div><span class="muted">Encaissé en ${a}</span><strong>${euros(t)}</strong><span class="muted">remboursements déduits</span></div><div><span class="muted">${t > SEUIL ? 'Au-dessus du seuil' : 'Avant le seuil de TVA'}</span><strong class="${t > SEUIL ? 'neg' : ''}">${euros(Math.abs(Math.round((SEUIL - t) * 100) / 100))}</strong><span class="muted">seuil de ${euros(SEUIL)}</span></div><div><span class="muted">Remboursé</span><strong>${euros(Math.abs(somme(an.filter(r => r.montant < 0))))}</strong><span class="muted">${an.filter(r => r.montant < 0).length} remboursement(s)</span></div></div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px"><button type="button" class="btn" data-a="livre">Version pour contrôle (PDF)</button><button type="button" class="btn btn-line" data-a="livrecsv">Tableau (CSV)</button></div>
+  <details class="fold"${q.get('ajout') ? ' open' : ''}><summary>Ajouter une recette ou un remboursement</summary><form data-f="recette" class="panel">${champsRecette()}<button class="btn" style="align-self:flex-start">Ajouter</button></form></details>
+  <details class="fold"><summary>Importer les ventes de system.io</summary><form data-f="ventes" class="panel"><div class="field"><label for="ventes">Contenu de la page Ventes, Transactions</label><textarea id="ventes" name="texte" rows="6" required></textarea></div><span class="muted">Copie toute la page et colle-la ici. Seules les nouvelles ventes et les nouveaux remboursements sont ajoutés.</span><button class="btn" style="align-self:flex-start">Importer</button></form></details><span id="msg-recettes" role="status"></span>
+  <section class="panel"><h2>Déclarations Urssaf ${a}</h2><table class="duo-table"><thead><tr><th>Mois</th><th>Livre</th><th>Déclaré</th><th>Écart</th></tr></thead><tbody>${mois.filter(z => z.n || z.d != null).map(z => { const e = z.d == null ? null : Math.round((z.d - Math.round(z.t)) * 100) / 100; return `<tr><td>${z.nom}</td><td>${euros(z.t)}</td><td><form data-f="declare" data-mois="${a}-${z.k}" style="display:inline"><input name="montant" type="number" step="1" min="0" aria-label="Montant déclaré pour ${z.nom}" value="${z.d ?? ''}" placeholder="À faire" style="width:92px;text-align:right"></form></td><td class="${e ? 'neg' : 'muted'}">${e == null ? '' : e ? euros(e) : 'Aucun'}</td></tr>`; }).join('')}</tbody></table></section>
+  <div class="duo-filters"><nav aria-label="Mois"><a class="duo-chip" href="#/recettes?annee=${a}"${m ? '' : ' aria-current="true"'}>Toute l'année</a>${mois.filter(z => z.n).map(z => `<a class="duo-chip" href="#/recettes?annee=${a}&mois=${z.k}"${m === z.k ? ' aria-current="true"' : ''}>${z.nom} <span>${z.n}</span></a>`).join('')}</nav></div>
+  ${l.length ? `<div class="${x ? 'duo' : ''}"><section class="duo-list"><table class="duo-table"><thead><tr><th>Recette</th><th class="etat">Paiement</th><th>Date</th><th>Montant</th></tr></thead><tbody>${l.map(r => `<tr aria-selected="${r.id === x?.id}"><td><a class="duo-cover" href="${base}&i=${r.id}"><span><b>${esc(r.client)}</b><span class="duo-sub">${esc(r.num)} · ${esc(r.offre)}</span></span></a></td><td class="etat muted">${esc(r.paiement)}</td><td>${jourFr(r.date).slice(0, 5)}</td><td class="${r.montant < 0 ? 'neg' : ''}">${euros(r.montant)}</td></tr>`).join('')}</tbody></table></section>${x ? fiche(x.num, base, `<div class="duo-h"><div><h2>${esc(x.client)}</h2><span class="muted">${esc(x.num)}</span></div><strong>${euros(x.montant)}</strong></div><form data-f="recette" data-id="${x.id}" style="display:grid;gap:12px">${champsRecette(x)}<div class="field"><label for="r-motif">Motif de la correction</label><input id="r-motif" name="motif" required maxlength="200"></div><button class="btn">Corriger</button></form>${x.corrections?.length ? `<h3>Corrections</h3>${x.corrections.map(k => `<p class="muted small" style="margin:0">${jourFr(k.le)} : ${esc(k.motif)} (avant : ${esc(k.avant)})</p>`).join('')}` : ''}`) : ''}</div>` : vide('Aucune recette', 'Ajoute une recette ou importe les ventes de system.io.')}`;
+}
+/** Lit le texte copié de la page Transactions de system.io. */
+function lireVentes(t) {
+  const M = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'], out = [];
+  for (const b of t.split(/(?=(?:Facture|Remboursement)\s+#\d+)/)) {
+    const e = b.match(/^(Facture|Remboursement)\s+#(\d+)/), d = b.match(/(\d{1,2}) ([a-zéûA-Z]+)\.? (\d{4}), \d{1,2}:\d{2}/), p = b.match(/([+\-−])\s*([\d\s\u00a0\u202f]+,\d{2})\s*€/); if (!e || !d || !p) continue;
+    const mi = M.findIndex(z => d[2].toLowerCase().startsWith(z)); if (mi < 0) continue;
+    const milieu = b.slice(b.indexOf(d[0]) + d[0].length, b.indexOf(p[0])).split('\n').map(z => z.trim()).filter(Boolean), offre = b.slice(b.indexOf(p[0]) + p[0].length).split('\n').map(z => z.trim()).filter(Boolean)[0] || 'Prestation', v = Number(p[2].replace(/[^\d,]/g, '').replace(',', '.')), remb = e[1] !== 'Facture';
+    out.push({ id: (remb ? 'R' : 'F') + e[2], num: remb ? `REMB-${e[2]}` : e[2], date: `${d[3]}-${String(mi + 1).padStart(2, '0')}-${d[1].padStart(2, '0')}`, client: milieu.find(z => !z.includes('@')) || 'Client', offre: remb ? `Remboursement : ${offre}` : offre, paiement: 'EN LIGNE', montant: remb ? -v : v });
+  }
+  return out;
+}
+const livreHtml = a => {
+  const l = E.recettes.filter(x => x.date.startsWith(a)).sort(parOrdre), g = [];
+  for (let i = 0; i < 12; i++) { const k = String(i + 1).padStart(2, '0'), s = l.filter(x => x.date.slice(5, 7) === k); g.push(...s.map(x => `<tr><td>${jourFr(x.date)}</td><td>${esc(x.num)}</td><td>${esc(x.client)}</td><td>${esc(x.offre)}</td><td>${esc(x.paiement)}</td><td class="d">${euros2(x.montant)}</td></tr>`)); if (s.length) g.push(`<tr class="t"><td colspan="5">Total ${MOIS[i]} ${a}</td><td class="d">${euros2(somme(s))}</td></tr>`); if (i % 3 === 2) g.push(`<tr class="t"><td colspan="5">Total du trimestre ${(i + 1) / 3}</td><td class="d">${euros2(somme(l.filter(x => Math.ceil(+x.date.slice(5, 7) / 3) === (i + 1) / 3)))}</td></tr>`); }
+  return `<!DOCTYPE html><html lang="fr"><meta charset="utf-8"><title>Livre de recettes ${a}</title><style>@page{size:A4;margin:14mm}body{font:10pt Arial,sans-serif}h1{font-size:16pt;margin:0}table{width:100%;border-collapse:collapse;margin-top:10pt}th,td{border:1px solid #999;padding:3pt 4pt;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}.d{text-align:right;white-space:nowrap}.t{font-weight:bold;background:#eee}</style><h1>Livre de recettes ${a}</h1><p>Laure-Anne Poignot, micro-entreprise, profession libérale<br>Édité le ${jourFr(auj())}</p><table><thead><tr><th>Encaissé le</th><th>Facture</th><th>Client</th><th>Prestation</th><th>Paiement</th><th>Montant</th></tr></thead><tbody>${g.join('')}<tr class="t"><td colspan="5">Total ${a}</td><td class="d">${euros2(somme(l))}</td></tr></tbody></table></html>`;
+};
+const euros2 = n => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+
 const pageReglages = () => `${enTete({ name: 'Réglages', sub: 'Tes données et ton hub' })}<section class="panel"><h2>Copie de tes données</h2><span class="muted">Un fichier avec tout ce que contient le hub. Garde-le dans un endroit privé : il n'y a pas de sauvegarde automatique.</span><button type="button" class="btn" data-a="export" style="align-self:flex-start">Télécharger une copie</button></section>
   <section class="panel"><h2>Remettre une copie</h2><span class="muted">Les éléments du fichier s'ajoutent au hub et remplacent ceux qui portent le même identifiant.</span><input type="file" id="import" accept="application/json,.json" aria-label="Fichier de copie"><span id="msg-import" role="status"></span></section>
   <section class="panel"><h2>Sur ton téléphone</h2><span class="muted">Ouvre le hub dans le navigateur, puis choisis « Ajouter à l'écran d'accueil » dans son menu.</span></section><p class="muted small" style="margin:0">Connexion : ${esc(user?.email)}</p>`;
@@ -166,7 +201,7 @@ function dessiner() {
   $('#app').classList.toggle('panel-open', !replie);
   $('.hub-panel').innerHTML = menu(replie); $('.hub-drawer').hidden = !tiroir; $('.hub-drawer aside').innerHTML = tiroir ? menu(false) : '';
   $('.hub-main').style.setProperty('--c', c?.color || '#0b0d12');
-  $('.hub-main .container').innerHTML = E.pret < 5 ? '<p class="muted">Chargement…</p>' : page === 'accueil' ? pageAccueil() : page === 'reglages' ? pageReglages() : page === 'communication' ? pageCom(c, q) : page === 'revenus' ? pageRevenus(c, q) : page === 'factures' ? pageFactures(c, q) : c ? pageItems(c, q) : vide("Cette page n'existe pas", '<a href="#/">Retour à l\'accueil</a>');
+  $('.hub-main .container').innerHTML = E.pret < 7 ? '<p class="muted">Chargement…</p>' : page === 'accueil' ? pageAccueil() : page === 'reglages' ? pageReglages() : page === 'communication' ? pageCom(c, q) : page === 'revenus' ? pageRevenus(c, q) : page === 'factures' ? pageFactures(c, q) : page === 'recettes' ? pageRecettes(c, q) : c ? pageItems(c, q) : vide("Cette page n'existe pas", '<a href="#/">Retour à l\'accueil</a>');
   document.title = `${c?.name || (page === 'reglages' ? 'Réglages' : 'Accueil')} · Laure-anne hub`;
 }
 /** Nouvelles données : on ne redessine pas pendant une saisie. */
@@ -206,9 +241,24 @@ const ACTIONS = {
     etape(''); dessiner();
   },
   csv() { const { l, a, m } = filtreFactures(route().q), c = v => { const s = String(v ?? ''); return `"${(/^[=+@\t]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; }; telecharger('\ufeff' + [['Type', 'Numéro', 'Date', 'Client', 'Offre', 'Montant', 'Transmise le'], ...l.map(f => [f.type, f.num, f.date.split('-').reverse().join('/'), f.client, f.offre, f.montant.toFixed(2).replace('.', ','), f.transmise ? f.transmise.split('-').reverse().join('/') : ''])].map(x => x.map(c).join(';')).join('\r\n'), `factures-${a}${m ? '-' + m : ''}.csv`, 'text/csv'); },
-  export() { const u = URL.createObjectURL(new Blob([JSON.stringify({ items: E.items, factures: E.factures, communication: E.com, revenus: E.revenus }, null, 2)], { type: 'application/json' })), a = Object.assign(document.createElement('a'), { href: u, download: `copie-hub-${auj()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
+  livre() { const w = open('', '_blank'); if (!w) return alerte('Autorise les fenêtres de ce site, puis réessaie.'); w.document.write(livreHtml(anneeRec(route().q))); w.document.close(); w.print(); },
+  livrecsv() { const a = anneeRec(route().q), c = v => `"${(/^[=+@\t]/.test(v) ? "'" + v : String(v)).replace(/"/g, '""')}"`; telecharger('\ufeff' + [['Encaissé le', 'Facture', 'Client', 'Prestation', 'Paiement', 'Montant'], ...E.recettes.filter(x => x.date.startsWith(a)).sort(parOrdre).map(x => [jourFr(x.date), x.num, x.client, x.offre, x.paiement, x.montant.toFixed(2).replace('.', ',')])].map(x => x.map(c).join(';')).join('\r\n'), `livre-de-recettes-${a}.csv`, 'text/csv'); },
+  export() { const u = URL.createObjectURL(new Blob([JSON.stringify({ items: E.items, factures: E.factures, recettes: E.recettes, declarations: Object.values(E.declare), communication: E.com, revenus: E.revenus }, null, 2)], { type: 'application/json' })), a = Object.assign(document.createElement('a'), { href: u, download: `copie-hub-${auj()}.json` }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); }
 };
+const fini = () => { sale = false; dessiner(); };
 const FORMS = {
+  async recette(f, d) {
+    const id = f.dataset.id, v = { date: d.date, num: d.num.trim(), client: d.client.trim(), offre: d.offre.trim(), paiement: d.paiement, montant: Number(d.montant) }, x = E.recettes.find(r => r.id === id);
+    if (E.recettes.some(r => r.id !== id && r.num.toLowerCase() === v.num.toLowerCase())) return alerte('Ce numéro existe déjà dans le livre.');
+    if (x) v.corrections = [...(x.corrections || []), { le: auj(), motif: d.motif.trim(), avant: `${jourFr(x.date)}, ${x.num}, ${x.client}, ${x.offre}, ${x.paiement}, ${euros2(x.montant)}` }];
+    const cle = id || (/^\d+$/.test(v.num) ? 'F' + v.num : v.num.replace(/[^\w-]/g, '-'));
+    await agir(() => F.setDoc(ref('recettes', cle), x ? { ...Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'id')), ...v } : v)) && fini();
+  },
+  async ventes(f, d) {
+    const lu = lireVentes(d.texte), deja = new Set(E.recettes.map(x => x.id)), n = lu.filter(x => !deja.has(x.id));
+    if (await agir(async () => { const b = F.writeBatch(db); n.forEach(({ id, ...x }) => b.set(ref('recettes', id), x)); if (n.length) await b.commit(); })) { fini(); $('#msg-recettes').textContent = lu.length ? `${lu.length} ligne(s) lue(s), ${n.length} ajoutée(s), dont ${n.filter(x => x.montant < 0).length} remboursement(s).` : "Aucune vente reconnue dans ce texte."; }
+  },
+  async declare(f, d) { await agir(() => d.montant === '' ? F.deleteDoc(ref('declarations', f.dataset.mois)) : F.setDoc(ref('declarations', f.dataset.mois), { montant: Number(d.montant), le: auj() })) && fini(); },
   async noter(f, d) {
     const title = d.title.trim(); if (!title) return; const kind = f.dataset.kind, e = f.querySelector('[role=status]');
     if (await agir(() => F.addDoc(F.collection(db, 'items'), { title, kind, cat: d.cat, body: '', due: kind === 'tache' ? d.due || '' : '', done: false, doneAt: null, createdAt: Date.now() }))) { sale = false; if (f.closest('dialog')) $('#noter').close(); dessiner(); const n = $('.hub-main .nt'); if (n && !f.closest('dialog')) { n.querySelector('[role=status]').textContent = "C'est noté."; n.elements.title.focus(); } } else e.textContent = '';
@@ -221,7 +271,7 @@ async function importer(f) {
   const m = $('#msg-import');
   try {
     const d = JSON.parse(await f.text()), l = [];
-    for (const [c, t] of [['items', d.items], ['communication', d.communication], ['factures', d.factures]]) for (const { id, ...x } of t || []) l.push([id ? ref(c, id) : F.doc(F.collection(db, c)), x]);
+    for (const [c, t] of [['items', d.items], ['communication', d.communication], ['factures', d.factures], ['recettes', d.recettes], ['declarations', d.declarations]]) for (const { id, ...x } of t || []) l.push([id ? ref(c, id) : F.doc(F.collection(db, c)), x]);
     for (const [a, r] of Object.entries(d.revenus || {})) l.push([ref('revenus', a), r]);
     for (let i = 0; i < l.length; i += 400) { const lot = F.writeBatch(db); l.slice(i, i + 400).forEach(([r, x]) => lot.set(r, x)); await lot.commit(); }
     dessiner(); $('#msg-import').textContent = `${l.length} élément${l.length > 1 ? 's' : ''} importé${l.length > 1 ? 's' : ''}.`;
@@ -250,7 +300,7 @@ document.addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (travail) e.preventDefault(); });
 addEventListener('hashchange', () => { sale = false; tiroir = false; const p = route(); dessiner(); if (!p.q.get('i')) scrollTo(0, 0); });
 
-function fermer() { arrets.forEach(f => f()); arrets = []; user = null; Object.assign(E, { items: [], com: [], factures: [], revenus: {}, pins: [], pret: 0 }); sale = false; if ($('#noter').open) $('#noter').close(); $('#noter').innerHTML = ''; $('#app').innerHTML = ''; $('#app').hidden = true; $('#connexion').hidden = false; document.title = 'Laure-anne hub'; }
+function fermer() { arrets.forEach(f => f()); arrets = []; user = null; Object.assign(E, { items: [], com: [], factures: [], recettes: [], declare: {}, revenus: {}, pins: [], pret: 0 }); sale = false; if ($('#noter').open) $('#noter').close(); $('#noter').innerHTML = ''; $('#app').innerHTML = ''; $('#app').hidden = true; $('#connexion').hidden = false; document.title = 'Laure-anne hub'; }
 async function demarrer() {
   $('#logo-connexion').innerHTML = logo(36);
   const [A, B, C] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${V}firebase-${m}.js`)));
@@ -263,7 +313,7 @@ async function demarrer() {
     user = u; coque(); $('#connexion').hidden = true; $('#app').hidden = false; dessiner();
     const ko = e => { console.error(e); alerte("Les données n'ont pas pu être chargées."); }, liste = s => s.docs.map(d => ({ ...d.data(), id: d.id }));
     const suivre = (c, f) => { let premier = true; return C.onSnapshot(C.collection(db, c), s => { f(s); if (premier) { premier = false; E.pret++; } actualiser(); }, ko); };
-    arrets = [suivre('factures', s => E.factures = liste(s)), suivre('items', s => E.items = liste(s)), suivre('communication', s => E.com = liste(s)), suivre('revenus', s => E.revenus = Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), suivre('prefs', s => E.pins = s.docs.find(d => d.id === 'menu')?.data().pins || [])];
+    arrets = [suivre('recettes', s => E.recettes = liste(s)), suivre('declarations', s => E.declare = Object.fromEntries(liste(s).map(d => [d.id, d]))), suivre('factures', s => E.factures = liste(s)), suivre('items', s => E.items = liste(s)), suivre('communication', s => E.com = liste(s)), suivre('revenus', s => E.revenus = Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), suivre('prefs', s => E.pins = s.docs.find(d => d.id === 'menu')?.data().pins || [])];
   });
   $('#btn-connexion').onclick = async () => {
     const p = new B.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
