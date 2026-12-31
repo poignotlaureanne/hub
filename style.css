@@ -387,3 +387,16 @@ button.th { border: 0; padding: 0; background: none; font: inherit; color: inher
 .panel .grille.lire { font-size: 13px; } .grille small { font-size: 11px; }
 @media (max-width: 767px) { .outils > * { flex: 1 1 100%; } .outils .duo-find { width: 100%; font-size: 16px; } .outils select { height: 44px; font-size: 16px; } }
 .duo-find.large { width: min(100%, 520px); height: 44px; font-size: 15px; } #res-dash:empty { display: none; }
+
+/* Facturation */
+.fac { display: grid; gap: 16px; } .fac-duo { display: flex; flex-wrap: wrap; gap: 12px; } .fac-duo .field { flex: 1 1 200px; }
+.fac-case { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.fac-ligne { display: grid; grid-template-columns: minmax(0, 1fr) 90px 110px 36px; gap: 8px; align-items: center; }
+.fac-ligne input { width: 100%; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #e6e6e6; border-radius: 10px; background: #fff; }
+.fac-ligne .nt-x { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+.fac-ligne .nt-x:hover { background: var(--soft); color: var(--fg); }
+#f-lignes .fac-ligne:only-child .nt-x { visibility: hidden; }
+.fac-payee { display: flex; gap: 10px; align-items: flex-end; } .fac-payee .btn { height: 40px; }
+#f-total { font-size: 22px; font-variant-numeric: tabular-nums; }
+@media (max-width: 767px) { .fac-tete { display: none; } .fac-ligne { grid-template-columns: 1fr 1fr 36px; } .fac-ligne input:first-child { grid-column: 1 / -1; } .fac-ligne input { font-size: 16px; } }
+.panel > .field, .fac .panel > .field { flex: none; } #msg-factures:empty { display: none; }

@@ -2,7 +2,7 @@
 const SANS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
 /** Même classement que le Drive : 2026/septembre 2026/facture n 1087 Prénom Nom 23-09-2026.pdf */
 export const dossier = f => `${f.date.slice(0, 4)}/${SANS[Number(f.date.slice(5, 7)) - 1]} ${f.date.slice(0, 4)}`;
-export const nomFichier = f => `${f.type === 'remboursement' ? 'remboursement' : 'facture'} n ${f.num} ${f.client} ${f.date.split('-').reverse().join('-')}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/ +/g, ' ');
+export const nomFichier = f => `${f.type === 'remboursement' ? (/^AVOIR/.test(f.num) ? 'avoir' : 'remboursement') : 'facture'} n ${f.num} ${f.client} ${f.date.split('-').reverse().join('-')}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/ +/g, ' ');
 
 let pdfjs;
 async function lignes(octets) {
@@ -27,7 +27,8 @@ export async function analyser(octets, fichier = '') {
   const avoir = /^AVOIR-/.test(num);
   const offre = l.find(x => (x.match(/€/g) || []).length >= 2 && /%/.test(x))?.replace(/\s*-?\s?\d[\d\s.]*,\d{2}\s*€.*$/, '').trim() || '';
   const remb = /remboursement|avoir|credit note/i.test(l.slice(0, 4).join(' ') + fichier), v = avoir ? Math.max(...[...t.matchAll(/(\d[\d ]*,\d{2})\s*€/g)].map(x => nombre(x[1].replace(/\s/g, '')))) : nombre(m[1].replace(/\s/g, ''));
-  return { num, type: remb ? 'remboursement' : 'facture', date: `${d[3]}-${d[2]}-${d[1]}`, client: client || 'Client', offre: avoir ? `Remboursement de la facture ${t.match(/facture n\s*(\d+)/i)?.[1] || ''}`.trim() : offre, montant: remb ? -Math.abs(v) : v };
+  const bas = l.findIndex((x, k) => k > i && /^(Description|Taux|Prix (unitaire|total))\b/i.test(x)), adresse = i < 0 || bas < 0 ? '' : l.slice(i, bas).map(x => x.replace(/^À\s*:\s*/, '').replace(/\s*(Date\s*:|Num[ée]ro (de|du|d')).*$/, '').trim()).filter(x => x && x !== client).join('\n');
+  return { num, type: remb ? 'remboursement' : 'facture', date: `${d[3]}-${d[2]}-${d[1]}`, client: client || 'Client', adresse, offre: avoir ? `Remboursement de la facture ${t.match(/facture n\s*(\d+)/i)?.[1] || ''}`.trim() : offre, montant: remb ? -Math.abs(v) : v };
 }
 export const cle = f => (f.type === 'remboursement' ? 'R' : '') + f.num + (/^AVOIR-/.test(f.num) ? `-${f.date}` : ''); // deux avoirs peuvent porter le même numéro
 export async function charger() { if (!window.JSZip) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = './lib/jszip.min.js'; s.onload = ok; s.onerror = ko; document.head.append(s); }); return window.JSZip; }
