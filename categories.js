@@ -3,7 +3,7 @@
 export const HUB = { name: 'laure-anne', letter: 'L', color: '#0b0d12' };
 export const GROUPS = ['Pro', 'Perso'];
 export const categories = [
-  { slug: 'revenus', name: 'Dashboard', icon: 'revenus', color: '#1D3A8A', sub: 'Ventes, charges, clientes et audience', group: 'Pro', top: true },
+  { slug: 'revenus', name: 'Dashboard', icon: 'revenus', color: '#1D3A8A', sub: 'Ventes, charges, Urssaf, clientes et audience', group: 'Pro', top: true },
   { slug: 'taches', name: 'Tâches', icon: 'taches', color: '#17704A', sub: 'Tout ce qui est à faire, pro et perso', group: 'Perso', top: true },
   { slug: 'communication', name: 'Communication', icon: 'communication', color: '#8B1E3F', sub: 'Newsletters, pubs, publications et webinaires', group: 'Pro' },
   { slug: 'recettes', name: 'Livre de recettes', icon: 'recettes', color: '#7A4B12', sub: 'Tes encaissements, tes remboursements et tes déclarations', group: 'Pro' },

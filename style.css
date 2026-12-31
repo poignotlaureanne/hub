@@ -373,3 +373,10 @@ button[data-state="done"] { background: #1b5a40 !important; border-color: #1b5a4
 .puce { display: inline-block; width: 9px; height: 9px; border-radius: 3px; background: var(--c); margin-right: 5px; } .puce.av { background: #cdd8d5; margin-left: 12px; }
 @media (max-width: 900px) { .deux { grid-template-columns: minmax(0,1fr); } }
 @media (min-width: 901px) { .figs.six { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+.vues { display: flex; gap: 8px; flex-wrap: wrap; }
+.lien { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.t0 { background: var(--c) !important; } .t1 { background: #7488c4 !important; } .t2 { background: #b4bfe0 !important; } .t3 { background: #a9b5b1 !important; }
+.legende { display: flex; flex-wrap: wrap; gap: 4px 14px; } .legende i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; } .legende .av { background: #cdd8d5; }
+.pile { display: flex; gap: 6px; height: 200px; align-items: flex-end; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--hub-muted); } .pile > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.pile i { display: block; width: 100%; max-width: 44px; } .pile b { font-weight: 500; margin-bottom: 4px; color: var(--hub-ink); } .pile b + i { border-radius: 5px 5px 0 0; } .pile > div > span { margin-top: 6px; }
+@media (max-width: 767px) { .pile { gap: 3px; font-size: 10px; } .vues { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 0 16px; } }
